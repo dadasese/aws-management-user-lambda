@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+target/
+.serverless/
+
+# Build artifacts
+*.zip
+*.jar
+!pom.xml
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Logs
+*.log
+
+# Environment
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# AWS
+.aws-sam/

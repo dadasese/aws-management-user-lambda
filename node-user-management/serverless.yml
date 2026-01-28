@@ -1,0 +1,126 @@
+service: users-management-api
+
+provider:
+  name: aws
+  runtime: nodejs18.x
+  region: us-east-1
+  stage: ${opt:stage,'dev'}
+  environment:
+    USERS_TABLE: ${self:service}-${self:provider.stage}-users
+    SQS_QUEUE_URL: !Ref UserCreatedQueue
+    SNS_TOPIC_ARN: !Ref UserNotificationTopic
+
+functions:
+  # ============ CRUD Functions ============
+  createUser:
+    handler: src/handlers/createUser.handler
+    events:
+      - http:
+          path: users
+          method: post
+          cors: true
+    iamRoleStatements:
+      - Effect: Allow
+        Action:
+          - dynamodb:PutItem
+        Resource: !GetAtt UsersTable.Arn
+      - Effect: Allow
+        Action:
+          - sqs:SendMessage
+        Resource: !GetAtt UserCreatedQueue.Arn
+
+  getUsers:
+    handler: src/handlers/getUsers.handler
+    events:
+      - http:
+          path: users
+          method: get
+          cors: true
+      - http:
+          path: users/{id}
+          method: get
+          cors: true
+    iamRoleStatements:
+      - Effect: Allow
+        Action:
+          - dynamodb:GetItem
+          - dynamodb:Scan
+        Resource: !GetAtt UsersTable.Arn
+
+  updateUser:
+    handler: src/handlers/updateUser.handler
+    events:
+      - http:
+          path: users/{id}
+          method: put
+          cors: true
+    iamRoleStatements:
+      - Effect: Allow
+        Action:
+          - dynamodb:UpdateItem
+        Resource: !GetAtt UsersTable.Arn
+
+  deleteUser:
+    handler: src/handlers/deleteUser.handler
+    events:
+      - http:
+          path: users/{id}
+          method: delete
+          cors: true
+    iamRoleStatements:
+      - Effect: Allow
+        Action:
+          - dynamodb:DeleteItem
+          - dynamodb:GetItem
+        Resource: !GetAtt UsersTable.Arn
+
+  # ============ Email Notification Function ============
+  emailNotification:
+    handler: src/handlers/emailNotification.handler
+    events:
+      - sqs: 
+         arn: !GetAtt UserCreatedQueue.Arn
+         batchSize: 1
+    iamRoleStatements:
+      - Effect: Allow
+        Action:
+          - sns:Publish
+        Resource: !Ref UserNotificationTopic
+
+resources:
+  Resources:
+      # ============ DynamoDB ============
+    UsersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.USERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+    # ============ SQS Queue ============
+    UserCreatedQueue:
+      Type: AWS::SQS::Queue
+      Properties:
+        QueueName: ${self:service}-${self:provider.stage}-user-created
+        VisibilityTimeout: 60
+    # ============ SNS Topic ============
+    UserNotificationTopic:
+      Type: AWS::SNS::Topic
+      Properties:
+          TopicName: ${self:service}-${self:provider.stage}-user-notification
+
+  Outputs:
+    SQSQueueUrl:
+      Description: URL of SQS Queue
+      Value: !Ref UserCreatedQueue
+    SQSTopicArn:
+      Description: ARN OF SNS TopicName
+      Value: !Ref UserNotificationTopic
+
+plugins:
+  - serverless-offline
+  - serverless-iam-roles-per-function
